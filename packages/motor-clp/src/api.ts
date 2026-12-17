@@ -52,15 +52,52 @@ export interface MemoriaCLP {
   erro?: ErroST;
 }
 
+/** Um sinal lido durante a execução, com o trecho do fonte onde ele aparece. */
+export interface LeituraRastro {
+  nome: string;
+  valor: number | boolean;
+  inicio: number;
+  fim: number;
+}
+
+/** Um comando executado dentro do ciclo, na ordem em que o CLP passou por ele. */
+export interface PassoRastro {
+  tipo: 'atribuicao' | 'condicao' | 'bloco' | 'controle';
+  linha: number;
+  inicio: number;
+  fim: number;
+  /** Valor de cada sinal no momento em que o comando rodou (não no fim do ciclo). */
+  leituras: LeituraRastro[];
+  /** Variável escrita, ou nome da instância do bloco. */
+  destino?: string;
+  antes?: number | boolean;
+  /** Valor gravado, ou resultado da condição. */
+  valor?: number | boolean;
+  /** Estado do bloco depois da chamada (Q, ET, CV...). */
+  campos?: Record<string, number | boolean>;
+}
+
+/** Preenchido por `executarCiclo` quando o programa foi compilado com `{ rastro: true }`. */
+export interface Rastro {
+  passos: PassoRastro[];
+  /** Passou de LIMITE_PASSOS comandos num ciclo: o resto rodou, mas não foi anotado. */
+  cortado: boolean;
+}
+
+export interface OpcoesCompilacao {
+  /** Gera o programa instrumentado. Sem isso, o código do rastro nem é gerado e o ciclo não paga nada por ele. */
+  rastro?: boolean;
+}
+
 export interface CLPApi {
-  compilarST(fonte: string): ResultadoST;
+  compilarST(fonte: string, opcoes?: OpcoesCompilacao): ResultadoST;
   /** `analogicas` = quantidade de entradas analógicas (padrão 0). */
   criarMemoria(entradas: number, saidas: number, analogicas?: number): MemoriaCLP;
   /**
    * Executa um ciclo de varredura. `dtMs` = tempo desde o ciclo anterior (alimenta os temporizadores).
    * Nunca lança: erro de execução vai para `memoria.erro`.
    */
-  executarCiclo(programa: ProgramaST, memoria: MemoriaCLP, dtMs: number): void;
+  executarCiclo(programa: ProgramaST, memoria: MemoriaCLP, dtMs: number, rastro?: Rastro): void;
   /** Variáveis legíveis para a tela (BOOL/INT/REAL/TIME, .Q/.ET dos blocos e variáveis AT com o valor da E/S). */
   lerVariaveis(programa: ProgramaST, memoria: MemoriaCLP): Record<string, number | boolean>;
 }

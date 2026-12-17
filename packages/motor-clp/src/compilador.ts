@@ -1,7 +1,7 @@
 // Compilador do Texto Estruturado: confere nomes e tipos na árvore e gera funções (closures) prontas para
 // executar — sem eval. Cada variável vive em memoria.variaveis[NOME_MAIÚSCULO]; blocos são objetos.
 
-import { ESCALA_ANALOGICA, type ErroST, type MemoriaCLP, type ProgramaST } from './api.ts';
+import { ESCALA_ANALOGICA, type ErroST, type LeituraRastro, type MemoriaCLP, type OpcoesCompilacao, type PassoRastro, type ProgramaST, type Rastro } from './api.ts';
 import { BLOCOS, campoDoBloco, type DefBloco, type Instancia } from './blocos.ts';
 import { buscarFuncao } from './funcoes.ts';
 import { ErroCompilacao, type AreaES } from './lexico.ts';
@@ -37,6 +37,8 @@ export interface Ctx {
   agora: number;
   /** Voltas de laço neste ciclo (proteção contra laço infinito). */
   voltas: number;
+  /** Onde anotar os comandos executados (só em programa compilado com rastro). */
+  rastro: Rastro | null;
 }
 
 type F = (c: Ctx) => any;
@@ -50,6 +52,16 @@ const CONTINUAR = 3;
 
 /** Máximo de voltas de laço (somando todos os laços) num ciclo de varredura. */
 export const LIMITE_VOLTAS = 100_000;
+
+/** Máximo de comandos anotados no rastro de um ciclo. */
+export const LIMITE_PASSOS = 2_000;
+
+/** Sinal que uma expressão lê: guardado na compilação para mostrar o valor na hora da execução. */
+interface Folha {
+  nome: string;
+  pos: Pos;
+  f: F;
+}
 
 export class ErroExecucao extends Error {
   constructor(
@@ -156,6 +168,22 @@ class Compilador {
   ordem: Simbolo[] = [];
   usoES = new Map<string, UsoES>();
   profundidadeLaco = 0;
+  /** Sinais lidos pela expressão em compilação (só quando o programa leva rastro). */
+  private folhas: Folha[] | null = null;
+
+  constructor(private comRastro = false) {}
+
+  /** Compila uma expressão guardando quais sinais ela lê. */
+  private observar<T>(compilar: () => T): [T, Folha[]] {
+    if (!this.comRastro) return [compilar(), []];
+    const anterior = this.folhas;
+    const minhas: Folha[] = (this.folhas = []);
+    try {
+      return [compilar(), minhas];
+    } finally {
+      this.folhas = anterior;
+    }
+  }
 
   erro(pos: Pos, mensagem: string) {
     if (this.erros.length >= 60) return;
@@ -340,6 +368,14 @@ class Compilador {
   // ---------------------------------------------------------------- expressões
 
   expr(e: Expr): ExprC {
+    const r = this.exprSemRastro(e);
+    if (this.folhas && r.tipo !== 'ERRO' && r.k === undefined && (e.k === 'nome' || e.k === 'endereco' || e.k === 'campo' || e.k === 'indice')) {
+      this.folhas.push({ nome: nomeAlvo(e), pos: e.pos, f: r.f });
+    }
+    return r;
+  }
+
+  private exprSemRastro(e: Expr): ExprC {
     switch (e.k) {
       case 'int':
         return lit(e.valor, 'INT_LIT');
@@ -751,12 +787,38 @@ class Compilador {
   }
 
   private condicao(e: Expr, onde: string): F {
-    const c = this.expr(e);
+    const [c, folhas] = this.observar(() => this.expr(e));
     if (c.tipo !== 'BOOL' && c.tipo !== 'ERRO') {
       const dica = ehNumerico(c.tipo) ? ' (ex.: x > 0)' : '';
       this.erro(e.pos, `a condição do ${onde} precisa ser BOOL, mas é ${nomeTipo(c.tipo)}${dica}`);
     }
-    return c.f;
+    return this.anotarCondicao(c.f, e.pos, folhas);
+  }
+
+  /** Condição (IF, WHILE, seletor do CASE...) que se anota no rastro cada vez que é avaliada. */
+  private anotarCondicao(f: F, pos: Pos, folhas: Folha[]): F {
+    if (!this.comRastro) return f;
+    return (c) => {
+      const leituras = lerFolhas(c, folhas);
+      const valor = f(c);
+      anotar(c, { tipo: 'condicao', linha: pos.linha, inicio: pos.inicio, fim: pos.fim, leituras, valor });
+      return valor;
+    };
+  }
+
+  /** Lê o valor atual do alvo de uma atribuição, para o rastro mostrar o "antes". */
+  private leitorDoAlvo(alvo: Alvo): F {
+    if (alvo.k === 'endereco') return (c) => c.s[alvo.indice] === true;
+    if (alvo.k === 'nome') {
+      const chave = alvo.nome.toUpperCase();
+      const saida = this.simbolos.get(chave)?.endereco ?? (this.simbolos.has(chave) ? null : areaES(chave));
+      return saida ? (c) => c.s[saida.indice] === true : (c) => c.v[chave];
+    }
+    if (alvo.k === 'campo') {
+      const chave = alvo.base.toUpperCase();
+      return (c) => c.v[chave][alvo.campo];
+    }
+    return () => undefined;
   }
 
   lista(cmds: Cmd[]): S {
@@ -780,13 +842,26 @@ class Compilador {
   private cmd(cmd: Cmd): S | null {
     switch (cmd.k) {
       case 'atrib': {
-        const v = this.expr(cmd.valor);
+        const [v, folhas] = this.observar(() => this.expr(cmd.valor));
         const d = this.destino(cmd.alvo);
         if (!d) return null;
         if (!this.checarAtribuicao(d.tipo, v, cmd.valor.pos)) return null;
         const aj = conversor(d.tipo);
         const set = d.set;
         const f = v.f;
+        if (this.comRastro) {
+          const antesDe = this.leitorDoAlvo(cmd.alvo);
+          const destino = nomeAlvo(cmd.alvo);
+          const { linha, inicio, fim } = cmd.pos;
+          return (c) => {
+            const leituras = lerFolhas(c, folhas);
+            const antes = antesDe(c);
+            const valor = aj ? aj(f(c)) : f(c);
+            set(c, valor);
+            anotar(c, { tipo: 'atribuicao', linha, inicio, fim, leituras, destino, antes, valor });
+            return SEGUE;
+          };
+        }
         if (aj) return (c) => (set(c, aj(f(c))), SEGUE);
         return (c) => (set(c, f(c)), SEGUE);
       }
@@ -848,10 +923,15 @@ class Compilador {
           this.erro(cmd.pos, `${cmd.k.toUpperCase()} fora de laço (só vale dentro de FOR, WHILE ou REPEAT)`);
           return null;
         }
-        return cmd.k === 'exit' ? () => SAIR : () => CONTINUAR;
+        return this.anotarControle(cmd.pos, cmd.k === 'exit' ? SAIR : CONTINUAR);
       case 'return':
-        return () => RETORNAR;
+        return this.anotarControle(cmd.pos, RETORNAR);
     }
+  }
+
+  private anotarControle({ linha, inicio, fim }: Pos, r: number): S {
+    if (!this.comRastro) return () => r;
+    return (c) => (anotar(c, { tipo: 'controle', linha, inicio, fim, leituras: [] }), r);
   }
 
   private guardaLaco(pos: Pos) {
@@ -880,6 +960,7 @@ class Compilador {
     s.chamado = true;
     const def = s.bloco;
     const entradas: [string, F][] = [];
+    const folhas: Folha[] = [];
     const saidas: [string, (c: Ctx, v: any) => void][] = [];
     const vistos = new Set<string>();
     let ok = true;
@@ -903,7 +984,9 @@ class Compilador {
           ok = false;
           continue;
         }
-        const v = this.expr(a.valor);
+        const valorArg = a.valor;
+        const [v, lidas] = this.observar(() => this.expr(valorArg));
+        folhas.push(...lidas);
         if (!this.checarAtribuicao(campo.tipo, v, a.valor.pos, ` em ${a.nome}`)) {
           ok = false;
           continue;
@@ -933,6 +1016,20 @@ class Compilador {
     if (!ok) return null;
     const K = s.chave;
     const executar = def.executar;
+    if (this.comRastro) {
+      const { linha, inicio, fim } = cmd.pos;
+      return (c) => {
+        const i = c.v[K] as Instancia;
+        const leituras = lerFolhas(c, folhas);
+        for (const [nome, f] of entradas) i[nome] = f(c);
+        executar(i, c.agora);
+        for (const [nome, set] of saidas) set(c, i[nome]);
+        const campos: Record<string, number | boolean> = {};
+        for (const v of def.visiveis) campos[v] = i[v] as number | boolean;
+        anotar(c, { tipo: 'bloco', linha, inicio, fim, leituras, destino: s.nome, campos });
+        return SEGUE;
+      };
+    }
     return (c) => {
       const i = c.v[K] as Instancia;
       for (let k = 0; k < entradas.length; k++) i[entradas[k][0]] = entradas[k][1](c);
@@ -943,7 +1040,7 @@ class Compilador {
   }
 
   private cmdCase(cmd: Extract<Cmd, { k: 'case' }>): S | null {
-    const sel = this.expr(cmd.sel);
+    const [sel, folhas] = this.observar(() => this.expr(cmd.sel));
     if (sel.tipo !== 'ERRO' && !ehInteiro(sel.tipo)) {
       this.erro(cmd.sel.pos, `o seletor do CASE precisa ser inteiro, mas é ${nomeTipo(sel.tipo)}${sel.tipo === 'BOOL' ? ' (para BOOL use IF)' : ''}`);
     }
@@ -983,7 +1080,7 @@ class Compilador {
     });
     const senao = cmd.senao ? this.lista(cmd.senao) : null;
     const mapa = new Map<number, number>([...unicos.entries()].map(([v, x]) => [v, x.indice]));
-    const fs = sel.f;
+    const fs = this.anotarCondicao(sel.f, cmd.sel.pos, folhas);
     return (c) => {
       const x = fs(c);
       let k = mapa.get(x);
@@ -1038,6 +1135,7 @@ class Compilador {
     const ff = fim.f;
     const fp = passo.f;
     const guarda = this.guardaLaco(cmd.pos);
+    const anota = this.comRastro;
     const linha = cmd.pos.linha;
     const coluna = cmd.pos.coluna;
     return (c) => {
@@ -1049,6 +1147,7 @@ class Compilador {
       for (;;) {
         const i = v[K];
         if (p > 0 ? i > limite : i < limite) return SEGUE;
+        if (anota) anotar(c, { tipo: 'condicao', linha, inicio: cmd.varPos.inicio, fim: cmd.varPos.fim, leituras: [], destino: s.nome, valor: i });
         if (++c.voltas > LIMITE_VOLTAS) guarda();
         const r = corpo(c);
         if (r === SAIR) return SEGUE;
@@ -1069,6 +1168,34 @@ class Compilador {
     const es = [...this.usoES.values()].sort((a, b) => ORDEM_AREA[a.area] - ORDEM_AREA[b.area] || a.indice - b.indice);
     return new ProgramaCompilado(this.ordem, corpo, es, this.avisos, ast.nome);
   }
+}
+
+/** Como o alvo aparece no fonte: motor, t1.Q, %QX0.0, pecas[i]. */
+function nomeAlvo(a: Alvo): string {
+  if (a.k === 'nome') return a.nome;
+  if (a.k === 'endereco') return a.texto;
+  if (a.k === 'campo') return `${a.base}.${a.campo}`;
+  return `${a.base}[...]`;
+}
+
+function lerFolhas(c: Ctx, folhas: Folha[]): LeituraRastro[] {
+  if (!c.rastro || c.rastro.cortado) return [];
+  const saida: LeituraRastro[] = [];
+  for (const { nome, pos, f } of folhas) {
+    try {
+      saida.push({ nome, valor: f(c), inicio: pos.inicio, fim: pos.fim });
+    } catch {
+      // Índice fora do vetor: quem reporta é a execução de verdade, logo em seguida.
+    }
+  }
+  return saida;
+}
+
+function anotar(c: Ctx, p: PassoRastro) {
+  const r = c.rastro;
+  if (!r) return;
+  if (r.passos.length >= LIMITE_PASSOS) r.cortado = true;
+  else r.passos.push(p);
 }
 
 function lit(v: Valor, tipo: TipoExpr): ExprC {
@@ -1092,14 +1219,14 @@ export function paraErroST(e: unknown): ErroST {
   return { linha: 1, coluna: 1, mensagem: `erro interno do compilador: ${(e as Error)?.message ?? e}` };
 }
 
-export function compilar(fonte: string): { ok: true; programa: ProgramaCompilado } | { ok: false; erros: ErroST[] } {
+export function compilar(fonte: string, opcoes: OpcoesCompilacao = {}): { ok: true; programa: ProgramaCompilado } | { ok: false; erros: ErroST[] } {
   let ast;
   try {
     ast = analisar(fonte);
   } catch (e) {
     return { ok: false, erros: [paraErroST(e)] };
   }
-  const c = new Compilador();
+  const c = new Compilador(opcoes.rastro === true);
   let programa: ProgramaCompilado;
   try {
     programa = c.compilar(ast);
@@ -1146,7 +1273,11 @@ export function prepararMemoria(p: ProgramaCompilado, m: MemoriaCLP) {
   if (typeof v.$tempo !== 'number') v.$tempo = 0;
 }
 
-export function executarCiclo(p: ProgramaCompilado, m: MemoriaCLP, dtMs: number) {
+export function executarCiclo(p: ProgramaCompilado, m: MemoriaCLP, dtMs: number, rastro: Rastro | null = null) {
+  if (rastro) {
+    rastro.passos = [];
+    rastro.cortado = false;
+  }
   if (m.erro) {
     // CLP em STOP por erro de execução: só volta com um programa novo (recompilado).
     if (m.variaveis.$programa === p.id) return;
@@ -1157,7 +1288,7 @@ export function executarCiclo(p: ProgramaCompilado, m: MemoriaCLP, dtMs: number)
   const dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 0;
   const agora = (v.$tempo as number) + dt;
   v.$tempo = agora;
-  const c: Ctx = { v, e: m.entradas, s: m.saidas, a: m.analogicas ?? [], agora, voltas: 0 };
+  const c: Ctx = { v, e: m.entradas, s: m.saidas, a: m.analogicas ?? [], agora, voltas: 0, rastro };
   try {
     p.executar(c);
   } catch (e) {

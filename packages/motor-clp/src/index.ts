@@ -11,8 +11,8 @@ function interno(p: ProgramaST): ProgramaCompilado | null {
 }
 
 export const clp: CLPApi = {
-  compilarST(fonte) {
-    return compilar(fonte ?? '');
+  compilarST(fonte, opcoes) {
+    return compilar(fonte ?? '', opcoes);
   },
   criarMemoria(entradas, saidas, analogicas = 0): MemoriaCLP {
     return {
@@ -22,9 +22,9 @@ export const clp: CLPApi = {
       variaveis: {},
     };
   },
-  executarCiclo(programa, memoria, dtMs) {
+  executarCiclo(programa, memoria, dtMs, rastro) {
     const p = interno(programa);
-    if (p) executarCiclo(p, memoria, dtMs);
+    if (p) executarCiclo(p, memoria, dtMs, rastro);
   },
   lerVariaveis(programa, memoria) {
     const p = interno(programa);
@@ -32,8 +32,9 @@ export const clp: CLPApi = {
   },
 };
 
-export type { CLPApi, ErroST, MemoriaCLP, ProgramaST, ResultadoST } from './api.ts';
+export type { CLPApi, ErroST, LeituraRastro, MemoriaCLP, OpcoesCompilacao, PassoRastro, ProgramaST, Rastro, ResultadoST } from './api.ts';
 export { ESCALA_ANALOGICA } from './api.ts';
 export { formatarValor, formatarTempo } from './tiposST.ts';
-export { LIMITE_VOLTAS } from './compilador.ts';
+export { LIMITE_PASSOS, LIMITE_VOLTAS } from './compilador.ts';
 export { MODELOS_ST, PROGRAMA_VAZIO, type ModeloST } from './modelos.ts';
+export * from './ladder.ts';

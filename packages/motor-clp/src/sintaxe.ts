@@ -136,9 +136,6 @@ class Parser {
   private erro(msg: string, t: Token = this.atual): never {
     throw new ErroCompilacao(t.linha, t.coluna, msg, t.inicio, Math.max(t.fim, t.inicio + 1));
   }
-  private erroPos(msg: string, p: Pos): never {
-    throw new ErroCompilacao(p.linha, p.coluna, msg, p.inicio, Math.max(p.fim, p.inicio + 1));
-  }
   private descrever(t: Token): string {
     if (t.tipo === 'fim') return 'o fim do programa';
     return `"${t.texto}"`;
