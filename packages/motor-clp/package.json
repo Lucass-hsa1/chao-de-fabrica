@@ -2,6 +2,7 @@
   "name": "motor-clp",
   "version": "0.1.0",
   "description": "Interpretador de Texto Estruturado e Ladder (subconjunto da IEC 61131-3) com rastro de execução. Sem dependências e sem eval.",
+  "license": "MIT",
   "type": "module",
   "files": ["dist"],
   "exports": {

@@ -98,7 +98,7 @@ function Saida({ l, i, fluxo, passo }: { l: LinhaLadder; i: number; fluxo?: Flux
         <span class="valor">
           {s.k === 'borda' ? 'só na subida' : s.k === 'temporizador' ? `${campos ? `${segundos(Math.floor(Number(campos.ET) / 100) * 100)} / ` : ''}${segundos(s.ptMs)} s` : `${campos ? `${campos.CV} / ` : ''}${s.pv}`}
         </span>
-        {s.k === 'contador' && <span class="valor">zera: {s.reset ?? 'nunca'}</span>}
+        {s.k === 'contador' && <span class="valor">R {s.reset ?? 'vazio'}</span>}
         <span class={`Q ${campos?.Q ? 'ligado' : ''}`}>.Q</span>
         <i class="andou" style={{ transform: `scaleX(${Math.min(1, andou)})` }} />
       </span>

@@ -2,6 +2,7 @@
   --tinta: #1d2422; --tinta-2: #4a5552; --papel: #f7f4ea; --papel-2: #ece7d8; --risco: #c9c3b1;
   --painel: #a7aaa7; --painel-claro: #c2c5c1; --painel-escuro: #838784;
   --maquina: #2f6a58; --maquina-escura: #1f4b3e; --energia: #0c8f4e; --acesa: #3be07f; --vermelho: #c9301f;
+  --palco: clamp(300px, 46vh, 520px);
   --ui: 'National Park Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
   --pd-amarelo: #ffd21f; --pd-preto: #101112; --pd-cinza: #1b1d1f; --pd-risco: #3a3d40; --pd-claro: #e9e8e2; --pd-medio: #a3a6a6; --pd-mono: var(--mono);
@@ -35,11 +36,11 @@ main { position: relative; flex: 1; display: flex; flex-direction: column; }
 .pd-interruptor[aria-checked='true'] .pd-chave::after { transform: translateX(20px); background: var(--pd-amarelo); }
 
 /* ---------------------------------------------------------------- palco */
-.palco { position: relative; height: clamp(300px, 46vh, 520px); background: #ebe5d6; border-bottom: 6px solid var(--maquina-escura); }
+.palco { position: sticky; top: 0; z-index: 5; height: var(--palco); background: #ebe5d6; border-bottom: 6px solid var(--maquina-escura); }
 .cena { display: block; width: 100%; height: 100%; }
 .progresso { position: absolute; left: 20px; top: 16px; padding: 7px 14px 9px; background: var(--tinta); color: #f4f1e6; border-radius: 4px; font-weight: 700; overflow: hidden; font-variant-numeric: tabular-nums; }
 .progresso i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--acesa); transform-origin: 0 50%; }
-.fim { position: absolute; z-index: 3; left: 20px; top: 16px; width: min(410px, calc(100% - 40px)); padding: 16px 20px 18px; background: var(--papel); border: 3px solid var(--tinta); border-top-width: 12px; border-radius: 4px; }
+.fim { position: absolute; z-index: 6; left: 20px; top: 16px; width: min(410px, calc(100% - 40px)); padding: 16px 20px 18px; background: var(--papel); border: 3px solid var(--tinta); border-top-width: 12px; border-radius: 4px; }
 .fim.falhou { border-top-color: var(--vermelho); }
 .fim.passou { border-top-color: var(--energia); }
 .fim h2 { font-size: 29px; font-weight: 800; line-height: 1.1; margin-bottom: 6px; }
@@ -164,7 +165,8 @@ main { position: relative; flex: 1; display: flex; flex-direction: column; }
 .veloz[aria-pressed='true'] { background: var(--tinta); color: #fff; }
 
 /* ---------------------------------------------------------------- por dentro */
-.aberto-por-dentro .palco { height: clamp(260px, 38vh, 420px); border-bottom-color: var(--pd-amarelo); }
+.aberto-por-dentro { --palco: clamp(240px, 34vh, 400px); }
+.aberto-por-dentro .palco { border-bottom-color: var(--pd-amarelo); }
 .pd { flex: 1; background: var(--pd-preto); color: var(--pd-claro); padding: 16px 20px 24px; }
 .pd :focus-visible { outline-color: #fff; }
 .pd-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 14px; }
@@ -216,6 +218,11 @@ main { position: relative; flex: 1; display: flex; flex-direction: column; }
   .porta { grid-template-columns: minmax(0, 1fr) 244px; }
   .ordem { grid-column: 1 / -1; }
 }
+@media (min-width: 761px) {
+  html { scroll-padding-top: calc(clamp(300px, 46vh, 520px) + 16px); }
+  .regua { position: sticky; bottom: 0; }
+}
+@media (min-width: 761px) and (min-height: 820px) { .clp { position: sticky; top: calc(var(--palco) + 24px); } }
 @media (max-width: 760px) {
   body { font-size: 16.5px; }
   .topo { height: auto; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; padding: 6px 10px 0 12px; }
@@ -226,7 +233,7 @@ main { position: relative; flex: 1; display: flex; flex-direction: column; }
   .pd-interruptor { padding: 0 8px 0 11px; gap: 8px; font-size: 15px; }
   .pd-chave { width: 36px; }
   .pd-interruptor[aria-checked='true'] .pd-chave::after { transform: translateX(12px); }
-  .palco { position: sticky; top: 0; z-index: 5; height: min(40dvh, 320px); }
+  .palco { height: min(40dvh, 320px); }
   .mexendo .palco { height: 190px; }
   .linha { scroll-margin-top: 196px; }
   .fim { position: static; margin: 10px 10px 0; }
