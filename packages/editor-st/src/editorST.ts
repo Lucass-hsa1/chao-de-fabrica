@@ -95,19 +95,19 @@ const linguagemST = StreamLanguage.define<EstadoST>({
 });
 
 const cores = HighlightStyle.define([
-  { tag: [t.keyword, t.operatorKeyword], color: '#c4a7f2' },
-  { tag: [t.typeName, t.className], color: '#7ec4ff' },
-  { tag: [t.number, t.bool], color: '#f2b84b' },
-  { tag: t.comment, color: '#6f7883', fontStyle: 'italic' },
-  { tag: t.function(t.variableName), color: '#e6e9ec', fontWeight: '600' },
-  { tag: t.special(t.variableName), color: '#8fd6b4' },
-  { tag: t.meta, color: '#6f7883' },
-  { tag: [t.operator, t.punctuation], color: '#a3abb5' },
+  { tag: [t.keyword, t.operatorKeyword], color: 'var(--st-palavra, #c4a7f2)' },
+  { tag: [t.typeName, t.className], color: 'var(--st-tipo, #7ec4ff)' },
+  { tag: [t.number, t.bool], color: 'var(--st-numero, #f2b84b)' },
+  { tag: t.comment, color: 'var(--st-comentario, #6f7883)', fontStyle: 'italic' },
+  { tag: t.function(t.variableName), color: 'var(--st-funcao, #e6e9ec)', fontWeight: '600' },
+  { tag: t.special(t.variableName), color: 'var(--st-endereco, #8fd6b4)' },
+  { tag: t.meta, color: 'var(--st-comentario, #6f7883)' },
+  { tag: [t.operator, t.punctuation], color: 'var(--st-sinal, #a3abb5)' },
 ]);
 
 const tema = EditorView.theme(
   {
-    '&': { height: '100%', backgroundColor: 'var(--campo)', color: 'var(--texto)', fontSize: '12.5px' },
+    '&': { height: '100%', backgroundColor: 'var(--campo)', color: 'var(--texto)', fontSize: 'var(--st-tamanho, 12.5px)' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.6' },
     '.cm-content': { caretColor: 'var(--destaque)', padding: '6px 0' },
