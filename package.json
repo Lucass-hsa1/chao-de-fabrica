@@ -1,0 +1,20 @@
+{
+  "name": "chao-de-fabrica",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "npm run dev -w jogo",
+    "build": "npm run build -w motor-clp && npm run build -w jogo",
+    "tipos": "tsc --noEmit",
+    "teste": "vitest run",
+    "medir": "npm run build -w motor-clp && node packages/motor-clp/ferramentas/medir.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  }
+}
