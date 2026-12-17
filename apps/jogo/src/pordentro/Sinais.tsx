@@ -1,5 +1,6 @@
 // Os sinais no tempo, como num analisador lógico. Arrastar leva a fábrica inteira para aquele ciclo.
 import { PERIODO_MS, type Ciclo } from 'fabrica';
+import { ESCALA_ANALOGICA } from 'motor-clp';
 import { useEffect, useRef } from 'preact/hooks';
 import { cicloNumero, continuar, cursor, fase, historico, modo, moverCiclo, pulso, ultimo, verCiclo, visto } from '../estado.ts';
 
@@ -15,7 +16,9 @@ interface Traco {
 function tracos(): Traco[] {
   const f = fase.value;
   const lista: Traco[] = [
-    ...f.entradas.map((s, i): Traco => ({ nome: s.nome, valor: (c) => (c.entradas[i] ? 1 : 0) })),
+    ...f.entradas.map((s, i): Traco => 
+      s.escala ? { nome: s.nome, rampa: true, valor: (c) => Number(c.entradas[i]) / ESCALA_ANALOGICA } : { nome: s.nome, valor: (c) => (c.entradas[i] ? 1 : 0) },
+    ),
     ...f.saidas.map((s, i): Traco => ({ nome: s.nome, valor: (c) => (c.saidas[i] ? 1 : 0) })),
   ];
   // Temporizadores e contadores do programa: quanto já andaram, de 0 a 1

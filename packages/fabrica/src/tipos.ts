@@ -1,4 +1,4 @@
-import type { LinhaLadder, SaidaLadder } from 'motor-clp';
+import { ESCALA_ANALOGICA, type LinhaLadder, type SaidaLadder } from 'motor-clp';
 
 /** Período de varredura do controlador do jogo. O mundo físico anda no mesmo passo. */
 export const PERIODO_MS = 10;
@@ -12,6 +12,8 @@ export interface Sinal {
   /** O que 1 e 0 querem dizer na prática. */
   ligado: string;
   desligado: string;
+  /** Só em entrada analógica (%IW): quanto valem 10 V, e de quanto em quanto o limite anda na tela. */
+  escala?: { max: number; unidade: string; passo: number };
 }
 
 export interface Falha {
@@ -49,9 +51,13 @@ export interface Fase<M = any> {
   /** Anda `dt` segundos com as saídas do CLP. Altera `m`. */
   andar(m: M, saidas: boolean[], dt: number): void;
   /** O que os sensores enxergam agora. */
-  sentir(m: M): boolean[];
+  sentir(m: M): (boolean | number)[];
   julgar(m: M): Situacao;
 }
+
+/** Unidade de engenharia (kg) para contagens do conversor (0..27648), e de volta. */
+export const contagens = (s: Sinal, valor: number) => Math.round((valor / s.escala!.max) * ESCALA_ANALOGICA);
+export const unidade = (s: Sinal, contagem: number) => (contagem / ESCALA_ANALOGICA) * s.escala!.max;
 
 /** Aproxima `atual` de `alvo` com taxa constante: válvula abrindo, motor acelerando. */
 export function rampa(atual: number, alvo: number, porSegundo: number, dt: number): number {

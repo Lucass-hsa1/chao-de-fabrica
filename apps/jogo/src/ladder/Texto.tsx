@@ -14,12 +14,15 @@ export function Texto() {
         if (!vivo || !caixa.current) return;
         const f = fase.peek();
         const ligacoes: Record<string, string> = {};
-        f.entradas.forEach((s, i) => (ligacoes[`I${i}`] = s.rotulo));
+        const digitais = f.entradas.filter((s) => !s.escala);
+        const analogicas = f.entradas.filter((s) => s.escala);
+        digitais.forEach((s, i) => (ligacoes[`I${i}`] = s.rotulo));
+        analogicas.forEach((s, i) => (ligacoes[`AI${i}`] = s.rotulo));
         f.saidas.forEach((s, i) => (ligacoes[`Q${i}`] = s.rotulo));
         const view = new EditorView({
           parent: caixa.current,
           state: ed.criarEstadoST(
-            { codigo: texto.peek(), aoMudar: editarTexto, aoCompilar: () => {}, obterES: () => ({ entradas: f.entradas.length, saidas: f.saidas.length, ligacoes }) },
+            { codigo: texto.peek(), aoMudar: editarTexto, aoCompilar: () => {}, obterES: () => ({ entradas: digitais.length, analogicas: analogicas.length, saidas: f.saidas.length, ligacoes }) },
             new Compartment(),
             false,
           ),

@@ -8,7 +8,8 @@ import { PERIODO_MS, type Fase, type Situacao } from './tipos.ts';
 export interface Ciclo {
   /** Número do ciclo, a partir de 1. */
   n: number;
-  entradas: boolean[];
+  /** Na ordem de `fase.entradas`. Analógica vem em contagens (0..27648). */
+  entradas: (boolean | number)[];
   passos: PassoRastro[];
   saidas: boolean[];
   /** O mundo depois que as saídas deste ciclo agiram. */
@@ -18,7 +19,17 @@ export interface Ciclo {
 }
 
 export function programaDaFase(fase: Fase, linhas: LinhaLadder[]): ProgramaLadder {
-  return { nome: `Fase${fase.numero}`, sinais: [...fase.entradas, ...fase.saidas].map(({ nome, endereco }) => ({ nome, endereco })), linhas };
+  return { nome: `Fase${fase.numero}`, sinais: [...fase.entradas, ...fase.saidas].map(({ nome, endereco, escala }) => ({ nome, endereco, ...(escala ? { tipo: 'INT' as const } : {}) })), linhas };
+}
+
+/** Copia os sensores para a memória: digitais em %IX, analógicas em %IW, cada tipo na sua ordem. */
+export function lerEntradas(m: MemoriaCLP, entradas: (boolean | number)[]) {
+  let digital = 0;
+  let analogica = 0;
+  for (const v of entradas) {
+    if (typeof v === 'number') m.analogicas![analogica++] = v;
+    else m.entradas[digital++] = v;
+  }
 }
 
 export class Bancada {
@@ -31,14 +42,14 @@ export class Bancada {
     readonly fase: Fase,
     readonly programa: ProgramaST,
   ) {
-    this.memoria = clp.criarMemoria(8, 8);
+    this.memoria = clp.criarMemoria(8, 8, 4);
     this.mundo = fase.criar();
   }
 
   ciclo(): Ciclo {
     const { fase, memoria: m } = this;
     const entradas = fase.sentir(this.mundo);
-    entradas.forEach((v, i) => (m.entradas[i] = v)); // 1. lê as entradas
+    lerEntradas(m, entradas); // 1. lê as entradas
     clp.executarCiclo(this.programa, m, PERIODO_MS, this.rastro); // 2. executa
     const saidas = m.saidas.slice(0, fase.saidas.length); // 3. escreve as saídas
     this.mundo = structuredClone(this.mundo);

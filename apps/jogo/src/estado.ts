@@ -1,6 +1,6 @@
 // Estado do jogo. A tela lê sinais; o laço de animação chama `quadro` e empurra os ciclos para o histórico.
 import { computed, signal } from '@preact/signals';
-import { Bancada, FASES, PERIODO_MS, programaDaFase, type Ciclo } from 'fabrica';
+import { Bancada, FASES, lerEntradas, PERIODO_MS, programaDaFase, type Ciclo } from 'fabrica';
 import { clp, ladderParaST, type LinhaLadder, type PassoRastro } from 'motor-clp';
 
 /** 15 segundos de ciclos para voltar no tempo. */
@@ -315,8 +315,8 @@ export function medirCusto() {
   const medir = (rastro: boolean) => {
     const r = clp.compilarST(p.fonte, { rastro });
     if (!r.ok) return { us: 0, ciclos: 0 };
-    const m = clp.criarMemoria(8, 8);
-    c.entradas.forEach((v, i) => (m.entradas[i] = v));
+    const m = clp.criarMemoria(8, 8, 4);
+    lerEntradas(m, c.entradas);
     const anotado = rastro ? { passos: [], cortado: false } : undefined;
     for (let i = 0; i < 20000; i++) clp.executarCiclo(r.programa, m, PERIODO_MS, anotado); // aquece
     let ciclos = 0;

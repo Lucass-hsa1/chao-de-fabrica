@@ -1,5 +1,7 @@
 // O desenho de cada fase, a partir do mundo simulado.
 import { BOMBA, ENVASE, TANQUE, type MundoBomba, type MundoEnvase, type MundoTanque } from 'fabrica';
+import { avancadas } from './fasesAvancadas.ts';
+import { ESCALA, esteira, garrafa } from './pecas.ts';
 import { COR, disco, flange, forma, galpao, letra, plaqueta, ret, risco, tanqueEmCorte, torre, tubo, type Vista } from './pincel.ts';
 
 export interface Cena {
@@ -141,73 +143,15 @@ const bomba: Cena = {
   },
 };
 
-const ESCALA = 340;
-
-function garrafa(v: Vista, x: number, base: number, volume: number) {
-  const { c, t } = v;
-  const contorno = () => {
-    c.beginPath();
-    c.moveTo(x - 19, base);
-    c.lineTo(x - 19, base - 58);
-    c.quadraticCurveTo(x - 19, base - 72, x - 8, base - 80);
-    c.lineTo(x - 8, base - 96);
-    c.lineTo(x + 8, base - 96);
-    c.lineTo(x + 8, base - 80);
-    c.quadraticCurveTo(x + 19, base - 72, x + 19, base - 58);
-    c.lineTo(x + 19, base);
-    c.closePath();
-  };
-  c.save();
-  contorno();
-  c.fillStyle = COR.vidro;
-  c.fill();
-  c.clip();
-  // 1 = marca, no ombro da garrafa; acima disso sobe pelo gargalo
-  const alto = volume <= 1 ? volume * 74 : 74 + Math.min(1, (volume - 1) / 0.12) * 22;
-  ret(c, COR.refri, x - 20, base - alto, 40, alto);
-  if (volume > 0.02) ret(c, volume < 0.99 ? '#f3d9a8' : COR.refriClaro, x - 20, base - alto - 2, 40, 5);
-  if (volume > 0.05) for (let i = 0; i < 5; i++) disco(c, COR.refriClaro, x - 12 + i * 6, base - ((t * 26 + i * 17) % Math.max(6, alto - 4)), 1.4);
-  ret(c, '#ffffff70', x - 14, base - 66, 4, 58);
-  c.restore();
-  contorno();
-  c.strokeStyle = '#6f8a80';
-  c.lineWidth = 2;
-  c.stroke();
-  ret(c, '#f7f5ec', x - 19, base - 48, 38, 22);
-  ret(c, COR.maquina, x - 19, base - 48, 38, 5);
-  if (volume > 1.1) {
-    ret(c, COR.refriClaro, x - 11, base - 98, 4, 70, 2);
-    ret(c, COR.refriClaro, x + 8, base - 98, 4, 92, 2);
-    disco(c, '#f3d9a8', x, base - 99, 12, 5);
-  }
-}
-
 const envase: Cena = {
   foco: { x0: -215, x1: 215, y0: -322, y1: 46 },
-  desenhar(v, m: MundoEnvase, [esteira, bico], luz) {
+  desenhar(v, m: MundoEnvase, [motor, bico], luz) {
     const { c, t } = v;
     galpao(v);
     torre(v, 200, luz);
     const correia = -74;
 
-    // Estrutura da esteira
-    for (let x = Math.floor(v.x0 / 150) * 150 + 60; x < v.x1; x += 150) {
-      ret(c, COR.acoEscuro, x, correia + 20, 10, -correia - 20);
-      ret(c, COR.acoClaro, x, correia + 20, 3, -correia - 20);
-      ret(c, COR.tinta, x - 5, -5, 20, 5);
-    }
-    ret(c, COR.acoEscuro, v.x0, -34, v.x1 - v.x0, 5);
-    ret(c, COR.tinta, v.x0, correia, v.x1 - v.x0, 7);
-    const passo = 26;
-    const fase = (m.andado * ESCALA) % passo;
-    for (let x = Math.floor(v.x0 / passo) * passo + fase; x < v.x1; x += passo) ret(c, '#4b5552', x, correia, 3, 7);
-    ret(c, COR.maquina, v.x0, correia + 7, v.x1 - v.x0, 17);
-    ret(c, COR.maquinaClara, v.x0, correia + 7, v.x1 - v.x0, 3);
-    for (let x = Math.floor(v.x0 / 50) * 50 + 25; x < v.x1; x += 50) {
-      disco(c, COR.maquinaEscura, x, correia + 16, 6);
-      const a = (m.andado * ESCALA) / 6;
-      risco(c, COR.laranja, 2.5, [x - Math.cos(a) * 5, correia + 16 - Math.sin(a) * 5, x + Math.cos(a) * 5, correia + 16 + Math.sin(a) * 5]);
-    }
+    esteira(v, correia, m.andado * ESCALA);
 
     // Coluna da enchedora
     ret(c, COR.maquinaEscura, -66, -322, 132, 92, 6);
@@ -251,8 +195,8 @@ const envase: Cena = {
 
     plaqueta(v, 'bico', bico, -120, -211, -18, -211);
     plaqueta(v, 'garrafa', m.sensor, 128, -196, sx + 40, correia - 50);
-    plaqueta(v, 'esteira', esteira, -130, -22, -90, correia + 16);
+    plaqueta(v, 'esteira', motor, -130, -22, -90, correia + 16);
   },
 };
 
-export const CENAS: Record<string, Cena> = { tanque, bomba, envase };
+export const CENAS: Record<string, Cena> = { tanque, bomba, envase, ...avancadas };

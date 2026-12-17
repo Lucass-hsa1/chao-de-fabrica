@@ -1,6 +1,6 @@
 // "Por dentro" do Chão de Fábrica: a varredura do controlador, linha por linha.
 // Cores, fonte e nomes de classe (pd-*) seguem o padrão do projeto Perfil Vivo: amarelo é a máquina falando.
-import { PERIODO_MS, type Ciclo } from 'fabrica';
+import { PERIODO_MS, unidade, type Ciclo, type Sinal } from 'fabrica';
 import { formatarTempo, type PassoRastro } from 'motor-clp';
 import type { ComponentChildren } from 'preact';
 import { carregado, continuar, cursor, custo, etapa, fase, lento, ligarLento, medirCusto, modo, moverCiclo, pausar, porDentro, proximaEtapa, pulso, rodar, visto } from '../estado.ts';
@@ -18,18 +18,17 @@ export function Interruptor() {
   );
 }
 
-function Bits({ titulo, sinais, valores, antes }: { titulo: string; sinais: { nome: string; endereco: string; ligado: string; desligado: string }[]; valores: boolean[] | null; antes?: boolean[] }) {
+function Bits({ titulo, sinais, valores }: { titulo: string; sinais: Sinal[]; valores: (boolean | number)[] | null }) {
   return (
     <ul class="pd-bits" aria-label={titulo}>
       {sinais.map((s, i) => {
         const v = valores?.[i];
-        const mudou = antes !== undefined && valores !== null && antes[i] !== v;
         return (
-          <li key={s.nome} class={`${v ? 'um' : ''} ${mudou ? 'mudou' : ''}`}>
+          <li key={s.nome} class={`${v ? 'um' : ''} ${s.escala ? 'analogica' : ''}`}>
             <b>{valores ? bit(v) : '–'}</b>
             <span>
               <code>{s.nome}</code>
-              <small>{valores ? (v ? s.ligado : s.desligado) : s.endereco}</small>
+              <small>{valores && s.escala ? `são ${numero(unidade(s, Number(v)), 1)} ${s.escala.unidade}` : valores ? (v ? s.ligado : s.desligado) : s.endereco}</small>
             </span>
           </li>
         );

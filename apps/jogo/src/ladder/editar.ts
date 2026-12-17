@@ -17,7 +17,7 @@ function trocar(serie: ElementoLadder[], id: string, f: (c: Contato) => Contato[
 
 const naSerie = (linhas: LinhaLadder[], f: (s: ElementoLadder[]) => ElementoLadder[]) => linhas.map((l) => ({ ...l, serie: f(l.serie) }));
 
-export const mudarContato = (linhas: LinhaLadder[], id: string, muda: Partial<Pick<Contato, 'sinal' | 'negado'>>) =>
+export const mudarContato = (linhas: LinhaLadder[], id: string, muda: Partial<Pick<Contato, 'sinal' | 'negado' | 'limite'>>) =>
   naSerie(linhas, (s) => trocar(s, id, (c) => [{ ...c, ...muda }]));
 
 export const apagarContato = (linhas: LinhaLadder[], id: string) => naSerie(linhas, (s) => trocar(s, id, () => []));

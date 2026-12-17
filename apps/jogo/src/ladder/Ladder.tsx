@@ -1,8 +1,17 @@
-import { bobina } from 'fabrica';
+import { bobina, contagens, unidade, type Sinal } from 'fabrica';
 import { ehBobina, fluxoDaLinha, type Contato, type FluxoLadder, type LinhaLadder, type PassoRastro, type SaidaLadder } from 'motor-clp';
 import { useEffect, useRef } from 'preact/hooks';
 import { avisos, carregado, cicloNumero, editarLadder, etapa, fase, linhas, modo, passosVistos, problemas, pulso, selecao, visto } from '../estado.ts';
 import { acharContato, apagarContato, apagarLinha, emParalelo, emSerie, mudarContato, mudarSaida, noFim, nomeLivre, novaLinha, novoContato } from './editar.ts';
+
+const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
+/** "peso < 35 kg" quando o contato compara; senão, só o nome. */
+function nomeDoContato(c: Contato): string {
+  const s = fase.value.entradas.find((x) => x.nome === c.sinal);
+  if (!s?.escala || c.limite === undefined) return c.sinal ?? 'escolher';
+  return `${s.nome}${c.negado ? '<' : '≥'}${numero(unidade(s, c.limite))}${s.escala.unidade}`;
+}
 
 const segundos = (ms: number) => (ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
@@ -18,7 +27,7 @@ function linhasAoVivo(todas: LinhaLadder[]): { fluxo: FluxoLadder; passo: PassoR
   const vivo = todas.map((l, i) => {
     const passo = de(atual, i) ?? de(antes, i);
     if (!passo) return null;
-    const valores = new Map(passo.leituras.map((x) => [x.nome, x.valor === true]));
+    const valores = new Map(passo.leituras.map((x) => [x.nome, x.valor === true || (typeof x.valor === 'number' && x.valor)]));
     return { passo, fluxo: fluxoDaLinha(l, (s) => valores.get(s) ?? false), agora: etapa.value !== null && atual.length > 0 && atual[atual.length - 1].linha === passo.linha && de(atual, i) !== undefined };
   });
   return vivo.every((v) => v !== null) ? vivo : null;
@@ -32,7 +41,7 @@ function Simbolo({ c, fluxo }: { c: Contato; fluxo?: FluxoLadder }) {
       <path class="fio" d="M0 15H36M56 15H92" />
       {fechado && <rect class="fechado" x="38" y="3" width="16" height="24" />}
       <path class="placa" d="M36 2V28M56 2V28" />
-      {c.negado && <path class="placa" d="M34 28L58 2" />}
+      {c.limite !== undefined ? <text x="46" y="20">{c.negado ? '<' : '≥'}</text> : c.negado && <path class="placa" d="M34 28L58 2" />}
     </svg>
   );
 }
@@ -45,10 +54,10 @@ function BotaoContato({ c, fluxo }: { c: Contato; fluxo?: FluxoLadder }) {
       type="button"
       class={`contato ${aberto ? 'aberto' : ''} ${c.sinal ? '' : 'vazio'} ${erro ? 'com-erro' : ''}`}
       aria-pressed={aberto}
-      aria-label={c.sinal ? `Contato ${c.sinal}${c.negado ? ' invertido' : ''}` : 'Contato sem sinal'}
+      aria-label={c.limite !== undefined ? `Contato ${nomeDoContato(c)}` : c.sinal ? `Contato ${c.sinal}${c.negado ? ' invertido' : ''}` : 'Contato sem sinal'}
       onClick={() => (selecao.value = aberto ? null : `c:${c.id}`)}
     >
-      <span class="nome">{c.sinal ?? 'escolher'}</span>
+      <span class="nome">{nomeDoContato(c)}</span>
       <Simbolo c={c} fluxo={fluxo} />
     </button>
   );
@@ -78,16 +87,18 @@ function Saida({ l, i, fluxo, passo }: { l: LinhaLadder; i: number; fluxo?: Flux
     );
   }
   const campos = passo?.campos;
-  const andou = s.k === 'temporizador' ? (campos ? Number(campos.ET) / s.ptMs : 0) : campos ? Number(campos.CV) / s.pv : 0;
+  const andou = !campos || s.k === 'borda' ? 0 : s.k === 'temporizador' ? Number(campos.ET) / s.ptMs : Number(campos.CV) / s.pv;
+  const titulo = s.k === 'temporizador' ? `Temporizador ${s.nome}, ${segundos(s.ptMs)} segundos` : s.k === 'contador' ? `Contador ${s.nome}, até ${s.pv}` : `Detector de borda ${s.nome}`;
   return (
-    <button {...comum} class={`saida bloco ${aberto ? 'aberto' : ''} ${fluxo?.saida ? 'energia' : ''}`} aria-label={`${s.k === 'temporizador' ? `Temporizador ${s.nome}, ${segundos(s.ptMs)} segundos` : `Contador ${s.nome}, até ${s.pv}`}`}>
+    <button {...comum} class={`saida bloco ${s.k === 'contador' ? 'alto' : ''} ${aberto ? 'aberto' : ''} ${erro ? 'com-erro' : ''} ${fluxo?.saida ? 'energia' : ''}`} aria-label={titulo}>
       <i class="fio-bloco" />
       <span class="caixa">
-        <b>{s.k === 'temporizador' ? s.bloco : 'CTU'}</b>
+        <b>{s.k === 'temporizador' ? s.bloco : s.k === 'contador' ? 'CTU' : 'R_TRIG'}</b>
         <span>{s.nome}</span>
         <span class="valor">
-          {s.k === 'temporizador' ? `${campos ? `${segundos(Math.floor(Number(campos.ET) / 100) * 100)} / ` : ''}${segundos(s.ptMs)} s` : `${campos ? `${campos.CV} / ` : ''}${s.pv}`}
+          {s.k === 'borda' ? 'só na subida' : s.k === 'temporizador' ? `${campos ? `${segundos(Math.floor(Number(campos.ET) / 100) * 100)} / ` : ''}${segundos(s.ptMs)} s` : `${campos ? `${campos.CV} / ` : ''}${s.pv}`}
         </span>
+        {s.k === 'contador' && <span class="valor">zera: {s.reset ?? 'nunca'}</span>}
         <span class={`Q ${campos?.Q ? 'ligado' : ''}`}>.Q</span>
         <i class="andou" style={{ transform: `scaleX(${Math.min(1, andou)})` }} />
       </span>
@@ -135,6 +146,26 @@ function Linha({ l, i, vivo }: { l: LinhaLadder; i: number; vivo?: { fluxo: Flux
   );
 }
 
+/** O que X.Q quer dizer em cada bloco: ligado e desligado. */
+const ROTULO_Q = {
+  temporizador: ['o tempo acabou', 'o tempo ainda não acabou'],
+  contador: ['a conta fechou', 'a conta ainda não fechou'],
+  borda: ['a linha dele acabou de ligar', 'a linha dele não ligou agora'],
+};
+
+/** Entrada analógica vira comparação: começa no meio da escala. */
+const limiteInicial = (s: { nome: string; escala?: Sinal['escala'] }, c: Contato) => (s.escala ? (c.limite ?? contagens(s as Sinal, s.escala.max / 2)) : undefined);
+
+function Ajuste({ texto, mudar }: { texto: string; mudar: (d: -1 | 1) => void }) {
+  return (
+    <div class="ajuste">
+      <button type="button" aria-label="Diminuir" onClick={() => mudar(-1)}>−</button>
+      <output>{texto}</output>
+      <button type="button" aria-label="Aumentar" onClick={() => mudar(1)}>+</button>
+    </div>
+  );
+}
+
 /** Ferramentas do que está selecionado. Fica presa no fim da folha, ao alcance do polegar. */
 function Regua() {
   const sel = selecao.value;
@@ -159,8 +190,9 @@ function Regua() {
   if (sel.startsWith('c:')) {
     const c = acharContato(todas, id);
     if (!c) return null;
-    const blocos = todas.flatMap((l) => (ehBobina(l.saida) ? [] : [{ nome: `${l.saida.nome}.Q`, rotulo: l.saida.k === 'contador' ? 'contagem completa' : 'tempo acabou' }]));
+    const blocos = todas.flatMap((l) => (ehBobina(l.saida) ? [] : [{ nome: `${l.saida.nome}.Q`, rotulo: ROTULO_Q[l.saida.k][0] }]));
     const sinais = [...f.entradas, ...f.saidas, ...blocos];
+    const analogica = f.entradas.find((s) => s.nome === c.sinal && s.escala);
     const acrescentar = (fn: typeof emSerie) => {
       const n = novoContato();
       editarLadder(fn(todas, id, n));
@@ -171,13 +203,20 @@ function Regua() {
         <p class="regua-titulo">{c.sinal ? 'Este contato lê' : 'Qual sinal passa por aqui?'}</p>
         <div class="opcoes">
           {sinais.map((s) => (
-            <button type="button" key={s.nome} class="sinal" aria-pressed={s.nome === c.sinal} onClick={() => editarLadder(mudarContato(todas, id, { sinal: s.nome }))}>
+            <button type="button" key={s.nome} class="sinal" aria-pressed={s.nome === c.sinal} onClick={() => editarLadder(mudarContato(todas, id, { sinal: s.nome, limite: limiteInicial(s, c) }))}>
               <b>{s.nome}</b>
               <span>{s.rotulo}</span>
             </button>
           ))}
         </div>
         <div class="acoes">
+          {analogica && c.limite !== undefined && (
+            <Ajuste texto={`${numero(unidade(analogica, c.limite))} ${analogica.escala!.unidade}`} mudar={(d) => {
+              const { max, passo } = analogica.escala!;
+              const valor = Math.round(unidade(analogica, c.limite!) / passo + d) * passo;
+              editarLadder(mudarContato(todas, id, { limite: contagens(analogica, Math.max(0, Math.min(max, valor))) }));
+            }} />
+          )}
           <button type="button" aria-pressed={c.negado} onClick={() => editarLadder(mudarContato(todas, id, { negado: !c.negado }))}>
             Inverter
           </button>
@@ -196,8 +235,9 @@ function Regua() {
         </div>
         {c.sinal && (
           <p class="explica">
-            {c.negado ? 'Invertido: conduz quando ' : 'Conduz quando '}
+            {c.negado && !analogica ? 'Invertido: conduz quando ' : 'Conduz quando '}
             <strong>{explicar(c, f)}</strong>.
+            {analogica && ` O controlador recebe a medida de 0 a 27648 e compara com ${c.limite}.`}
           </p>
         )}
       </div>
@@ -245,17 +285,25 @@ function Regua() {
         </>
       ) : (
         <>
-          <p class="regua-titulo">{s.k === 'temporizador' ? `${s.nome}.Q liga depois que a linha fica ligada por` : `${s.nome}.Q liga quando a conta chega em`}</p>
-          <div class="acoes">
-            <div class="ajuste">
-              <button type="button" aria-label="Diminuir" onClick={() => mudar(s.k === 'temporizador' ? { ...s, ptMs: Math.max(500, s.ptMs - 500) } : { ...s, pv: Math.max(1, s.pv - 1) })}>
-                −
-              </button>
-              <output>{s.k === 'temporizador' ? `${segundos(s.ptMs)} s` : s.pv}</output>
-              <button type="button" aria-label="Aumentar" onClick={() => mudar(s.k === 'temporizador' ? { ...s, ptMs: Math.min(60000, s.ptMs + 500) } : { ...s, pv: Math.min(999, s.pv + 1) })}>
-                +
-              </button>
+          <p class="regua-titulo">
+            {s.k === 'temporizador' ? `${s.nome}.Q liga depois que a linha fica ligada por` : s.k === 'contador' ? `${s.nome}.Q liga quando a conta chega em` : `${s.nome}.Q liga por um ciclo só, quando a linha passa de desligada para ligada`}
+          </p>
+          {s.k === 'contador' && (
+            <div class="zerar">
+              <p>A conta volta a 0 com</p>
+              <div class="opcoes">
+                {[...f.entradas.filter((x) => !x.escala), ...f.saidas].map((x) => (
+                  <button type="button" key={x.nome} class="sinal" aria-pressed={x.nome === s.reset} onClick={() => mudar({ ...s, reset: x.nome === s.reset ? null : x.nome })}>
+                    <b>{x.nome}</b>
+                    <span>{x.rotulo}</span>
+                  </button>
+                ))}
+              </div>
             </div>
+          )}
+          <div class="acoes">
+            {s.k === 'temporizador' && <Ajuste texto={`${segundos(s.ptMs)} s`} mudar={(d) => mudar({ ...s, ptMs: Math.max(500, Math.min(60000, s.ptMs + d * 500)) })} />}
+            {s.k === 'contador' && <Ajuste texto={String(s.pv)} mudar={(d) => mudar({ ...s, pv: Math.max(1, Math.min(999, s.pv + d)) })} />}
             {apagar}
             {fechar}
           </div>
@@ -267,7 +315,11 @@ function Regua() {
 
 function explicar(c: Contato, f: typeof fase.value): string {
   const s = [...f.entradas, ...f.saidas].find((x) => x.nome === c.sinal);
-  if (!s) return c.negado ? 'o tempo ainda não acabou' : 'o tempo acabou';
+  if (!s) {
+    const bloco = linhas.value.find((l) => !ehBobina(l.saida) && `${l.saida.nome}.Q` === c.sinal)?.saida.k as keyof typeof ROTULO_Q | undefined;
+    return bloco ? ROTULO_Q[bloco][c.negado ? 1 : 0] : `${c.sinal} está ${c.negado ? 'desligado' : 'ligado'}`;
+  }
+  if (s.escala) return `${s.nome} está ${c.negado ? 'abaixo de' : 'em'} ${numero(unidade(s, c.limite ?? 0))} ${s.escala.unidade}${c.negado ? '' : ' ou mais'}`;
   const ehSaida = f.saidas.includes(s);
   const estado = c.negado ? s.desligado : s.ligado;
   return ehSaida ? `${s.nome} está ${estado.split(',')[0]}` : estado;
@@ -299,6 +351,16 @@ export function Ladder() {
           {f.ferramentas.includes('temporizador') && (
             <button type="button" onClick={() => acrescentar({ k: 'temporizador', bloco: 'TON', nome: nomeLivre(linhas.value, 'tempo'), ptMs: 1000 })}>
               + temporizador
+            </button>
+          )}
+          {f.ferramentas.includes('contador') && (
+            <button type="button" onClick={() => acrescentar({ k: 'contador', nome: nomeLivre(linhas.value, 'conta'), pv: 4, reset: null })}>
+              + contador
+            </button>
+          )}
+          {f.ferramentas.includes('borda') && (
+            <button type="button" onClick={() => acrescentar({ k: 'borda', nome: nomeLivre(linhas.value, 'borda') })}>
+              + detector de borda
             </button>
           )}
         </div>

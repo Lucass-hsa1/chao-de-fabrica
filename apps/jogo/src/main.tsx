@@ -2,7 +2,7 @@ import '@fontsource-variable/national-park';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import './estilo.css';
-import { FASES, PERIODO_MS } from 'fabrica';
+import { FASES, PERIODO_MS, unidade } from 'fabrica';
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { Cena } from './cena/Cena.tsx';
@@ -87,7 +87,7 @@ function Fim() {
             Fase {proxima.numero}: {proxima.nome}
           </button>
         ) : (
-          <p class="pista">Por enquanto a fábrica vai até aqui.</p>
+          <p class="pista">{passou.value.length === FASES.length ? 'A fábrica inteira está de pé. Agora tente de novo em Texto estruturado.' : 'Esta era a última. Ainda falta fase lá atrás.'}</p>
         )}
         <button type="button" onClick={() => (porDentro.value = true, verCiclo(c.n))}>Ver por dentro</button>
       </div>
@@ -143,15 +143,16 @@ function Controlador() {
   const f = fase.value;
   const c = visto();
   const ligado = modo.value === 'rodando' || modo.value === 'pausado';
-  const lampadas = (nome: string, letra: string, sinais: typeof f.entradas, valores?: boolean[]) => (
+  const lampadas = (nome: string, letra: string, sinais: typeof f.entradas, valores?: (boolean | number)[]) => (
     <div class="bornes">
       <h3>{nome}</h3>
       <ul>
         {sinais.map((s, i) => (
           <li key={s.nome} class={valores?.[i] ? 'aceso' : ''}>
             <i />
-            <b>{letra}{i}</b>
+            <b>{s.escala ? s.endereco.slice(1) : `${letra}${s.endereco.split('.')[1]}`}</b>
             <span>{s.nome}</span>
+            {s.escala && <output>{valores ? Math.round(unidade(s, Number(valores[i]))) : '–'} {s.escala.unidade}</output>}
           </li>
         ))}
       </ul>

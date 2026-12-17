@@ -11,6 +11,8 @@ export interface Contato {
   sinal: string | null;
   /** Contato NF (--|/|--): conduz quando o sinal está desligado. */
   negado: boolean;
+  /** Com limite, o contato compara: conduz quando sinal >= limite (negado: sinal < limite). Para entrada analógica. */
+  limite?: number;
 }
 
 export interface Paralelo {
@@ -43,7 +45,13 @@ export interface Contador {
   reset: string | null;
 }
 
-export type SaidaLadder = Bobina | Temporizador | Contador;
+/** Detector de borda (R_TRIG): nome.Q liga por um ciclo só, quando a linha passa de desligada para ligada. */
+export interface Borda {
+  k: 'borda';
+  nome: string;
+}
+
+export type SaidaLadder = Bobina | Temporizador | Contador | Borda;
 
 export const ehBobina = (s: SaidaLadder): s is Bobina => s.k === 'bobina' || s.k === 'set' || s.k === 'reset';
 
@@ -57,6 +65,8 @@ export interface SinalLadder {
   nome: string;
   /** %IX0.0, %QX0.1... Sem endereço = memória interna. */
   endereco?: string;
+  /** Padrão BOOL. Entrada analógica (%IW) é INT. */
+  tipo?: 'BOOL' | 'INT';
 }
 
 export interface ProgramaLadder {
@@ -81,7 +91,8 @@ export function contatosDe(linha: LinhaLadder): Contato[] {
   return linha.serie.flatMap((e) => (e.k === 'contato' ? [e] : e.ramos.flat()));
 }
 
-const textoContato = (c: Contato) => (c.negado ? `NOT ${c.sinal}` : c.sinal!);
+const textoContato = (c: Contato) =>
+  c.limite !== undefined ? `(${c.sinal} ${c.negado ? '<' : '>='} ${c.limite})` : c.negado ? `NOT ${c.sinal}` : c.sinal!;
 const textoSerie = (cs: Contato[]) => cs.map(textoContato).join(' AND ');
 
 function textoCondicao(linha: LinhaLadder): string {
@@ -118,12 +129,12 @@ export function ladderParaST(p: ProgramaLadder): ResultadoLadder {
   if (erros.length) return { ok: false, erros };
 
   const texto: string[] = [`PROGRAM ${p.nome}`, 'VAR'];
-  for (const s of p.sinais) texto.push(`  ${s.nome}${s.endereco ? ` AT ${s.endereco}` : ''} : BOOL;`);
+  for (const s of p.sinais) texto.push(`  ${s.nome}${s.endereco ? ` AT ${s.endereco}` : ''} : ${s.tipo ?? 'BOOL'};`);
   const declarados = new Set<string>();
   for (const { saida: s } of p.linhas) {
     if (ehBobina(s) || declarados.has(s.nome)) continue;
     declarados.add(s.nome);
-    texto.push(`  ${s.nome} : ${s.k === 'contador' ? 'CTU' : s.bloco};`);
+    texto.push(`  ${s.nome} : ${s.k === 'contador' ? 'CTU' : s.k === 'borda' ? 'R_TRIG' : s.bloco};`);
   }
   texto.push('END_VAR', '');
 
@@ -136,6 +147,7 @@ export function ladderParaST(p: ProgramaLadder): ResultadoLadder {
       if (s.k === 'bobina') texto.push(`${s.sinal} := ${cond};`);
       else texto.push(`IF ${cond} THEN`, `  ${s.sinal} := ${s.k === 'set' ? 'TRUE' : 'FALSE'};`, 'END_IF;');
     } else if (s.k === 'temporizador') texto.push(`${s.nome}(IN := ${cond}, PT := ${formatarTempo(s.ptMs)});`);
+    else if (s.k === 'borda') texto.push(`${s.nome}(CLK := ${cond});`);
     else texto.push(`${s.nome}(CU := ${cond}, ${s.reset ? `R := ${s.reset}, ` : ''}PV := ${s.pv});`);
   });
   texto.push('', 'END_PROGRAM', '');
@@ -151,14 +163,16 @@ export interface FluxoLadder {
   saida: boolean;
 }
 
+const conduz = (c: Contato, v: boolean | number) => (c.limite !== undefined ? Number(v) >= c.limite : v === true) !== c.negado;
+
 /** Por onde a energia passa numa linha, dado o valor de cada sinal. É o que pinta o Ladder ao vivo. */
-export function fluxoDaLinha(linha: LinhaLadder, valor: (sinal: string) => boolean): FluxoLadder {
+export function fluxoDaLinha(linha: LinhaLadder, valor: (sinal: string) => boolean | number): FluxoLadder {
   const energizados = new Set<string>();
   const fechados = new Set<string>();
   const serie = (cs: Contato[], chega: boolean): boolean => {
     let energia = chega;
     for (const c of cs) {
-      const fechado = c.sinal !== null && valor(c.sinal) !== c.negado;
+      const fechado = c.sinal !== null && conduz(c, valor(c.sinal));
       if (fechado) fechados.add(c.id);
       energia &&= fechado;
       if (energia) energizados.add(c.id);

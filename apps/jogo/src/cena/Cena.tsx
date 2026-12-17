@@ -53,7 +53,7 @@ export function Cena() {
       const extra = modo.peek() === 'fim' && aoVivo && !emRun.peek() ? (agora - fimEm) / 1000 : 0;
       const t = (ciclo ? (ciclo.n * PERIODO_MS) / 1000 : 0) + extra;
       const s = ciclo?.situacao.tipo;
-      desenhar({ c, ...v, px: 1 / escala, t, dias: dias.peek() }, ciclo?.mundo ?? iniciais.get(fase.peek().id), ciclo?.saidas ?? [false, false], s === 'falhou' || !ciclo ? 'parada' : s === 'passou' || ciclo.saidas.some(Boolean) ? 'rodando' : 'esperando');
+      desenhar({ c, ...v, px: 1 / escala, t, dias: dias.peek() }, ciclo?.mundo ?? iniciais.get(fase.peek().id), ciclo?.saidas ?? fase.peek().saidas.map(() => false), s === 'falhou' || !ciclo ? 'parada' : s === 'passou' || ciclo.saidas.some(Boolean) ? 'rodando' : 'esperando');
     };
     id = requestAnimationFrame(laco);
     return () => {

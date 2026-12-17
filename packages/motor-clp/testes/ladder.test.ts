@@ -65,6 +65,31 @@ describe('Ladder para Texto Estruturado', () => {
     expect(r.ok ? [] : r.erros.map((e) => [e.linha, e.contato])).toEqual([[0, 'null'], [0, undefined], [1, undefined]]);
   });
 
+  it('contato com limite compara entrada analógica, e o fluxo concorda com o motor', () => {
+    const l = linha([{ k: 'contato', id: 'a', sinal: 'peso', negado: true, limite: 19354 }], bobina('motor'));
+    const { fonte } = gerar({ nome: 'T', sinais: [{ nome: 'peso', endereco: '%IW0', tipo: 'INT' }, { nome: 'motor', endereco: '%QX0.0' }], linhas: [l] });
+    expect(fonte).toContain('peso AT %IW0 : INT;');
+    expect(fonte).toContain('motor := (peso < 19354);');
+    const p = clp.compilarST(fonte);
+    if (!p.ok) throw new Error(p.erros[0].mensagem);
+    const m = clp.criarMemoria(1, 1, 1);
+    for (const peso of [0, 19353, 19354, 27648]) {
+      m.analogicas![0] = peso;
+      clp.executarCiclo(p.programa, m, 10);
+      expect(m.saidas[0]).toBe(peso < 19354);
+      expect(fluxoDaLinha(l, () => peso).saida).toBe(peso < 19354);
+    }
+  });
+
+  it('detector de borda liga por um ciclo só', () => {
+    const p = clp.compilarST(gerar(programa(linha([c('liga')], { k: 'borda', nome: 'borda1' }), linha([c('borda1.Q')], bobina('motor')))).fonte);
+    if (!p.ok) throw new Error(p.erros[0].mensagem);
+    const m = clp.criarMemoria(8, 8);
+    m.entradas[0] = true;
+    const visto = [0, 1, 2].map(() => (clp.executarCiclo(p.programa, m, 10), m.saidas[0]));
+    expect(visto).toEqual([true, false, false]);
+  });
+
   it('avisa bobina repetida', () => {
     const r = gerar(programa(linha([c('liga')], bobina('motor')), linha([c('desliga')], bobina('motor'))));
     expect(r.avisos).toHaveLength(1);
