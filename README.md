@@ -5,8 +5,8 @@ linha inteira de envase. Se o programa estiver errado, a água transborda, o mot
 
 ![A última fase: garrafas enchidas, tampadas e encaixotadas, com o programa em Ladder embaixo](docs/imagens/linha.png)
 
-Você programa em **Ladder**, tocando nos contatos, ou em **Texto Estruturado**, duas linguagens de CLP (controlador lógico programável, o computador que comanda máquina de fábrica). Quem nunca viu um CLP começa pela fase 1,
-que se resolve com um contato só.
+Você programa em **Ladder**, tocando nos contatos, ou em **Texto Estruturado**. São duas linguagens de CLP, o controlador
+lógico programável que comanda máquina de fábrica. Quem nunca viu um CLP começa pela fase 1, que se resolve com um contato só.
 
 ## Rodar
 
@@ -104,7 +104,7 @@ npm run medir
   celular de verdade e em outros navegadores.
 
 Custo de um ciclo do motor compilado, em microssegundos. É a mediana de 7 rodadas de 200 mil ciclos no Node 22, numa máquina
-virtual com Xeon Skylake:
+virtual com Xeon Skylake que rodava outros processos ao mesmo tempo:
 
 | Programa | Sem rastro | Com rastro |
 | --- | --- | --- |
