@@ -1,5 +1,7 @@
 # Chão de Fábrica
 
+**[Jogar agora](https://lucasaraujo-dev.com/chao-de-fabrica/)**, sem cadastro.
+
 A fábrica está parada, e quem programa o controlador é você. São 10 fases no navegador, de encher um tanque a tocar uma
 linha inteira de envase. Se o programa estiver errado, a água transborda, o motor queima ou a garrafa cai no chão.
 
